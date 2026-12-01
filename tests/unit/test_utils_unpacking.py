@@ -458,11 +458,45 @@ def test_unpack_tar_unicode(tmpdir: Path) -> None:
         (("parent/", "parent/../sub"), False),
         # Test target sub-string of parent
         (("parent/child", "parent/childfoo"), False),
+        # Test target equal to the directory
+        (("/srv/env/bin", "/srv/env/bin"), True),
+        # Test target within a doubled-slash directory
+        (("//srv/env/bin", "//srv/env/bin/pip"), True),
+        # Test target outside a doubled-slash directory
+        (("//srv/env/bin", "//srv/env/outside"), False),
+        # Test target on a different drive
+        (("C:\\env\\bin", "D:\\outside"), False),
     ],
 )
 def test_is_within_directory(args: tuple[str, str], expected: bool) -> None:
     result = is_within_directory(*args)
     assert result == expected
+
+
+def test_is_within_root(tmp_path: Path) -> None:
+    assert is_within_directory(tmp_path.anchor, str(tmp_path))
+    assert is_within_directory(tmp_path.anchor, tmp_path.anchor)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX doubled-slash root")
+def test_is_within_doubled_slash_root() -> None:
+    assert is_within_directory("//", "//share/file")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows path roots")
+@pytest.mark.parametrize(
+    "directory, target, expected",
+    [
+        ("C:\\", "C:\\share\\file", True),
+        ("C:\\", "D:\\share\\file", False),
+        ("C:\\", "\\\\server\\share\\file", False),
+        ("\\\\server\\share\\", "\\\\server\\share\\file", True),
+        ("\\\\server\\share\\", "\\\\server\\other\\file", False),
+        ("\\\\server\\share\\", "\\\\other\\share\\file", False),
+    ],
+)
+def test_is_within_windows_root(directory: str, target: str, expected: bool) -> None:
+    assert is_within_directory(directory, target) == expected
 
 
 @pytest.mark.parametrize(
